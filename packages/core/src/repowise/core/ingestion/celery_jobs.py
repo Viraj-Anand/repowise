@@ -11,7 +11,8 @@ module, a Flask-style ``make_celery()``, or a wrapper that applies it.
 :class:`CeleryTasks` follows them through the imports.
 
 Ceiling: a class task (``class Sync(Task)``), ``send_task("name")`` and a send
-handed over uncalled (``partial(x.delay, 1)``) give nothing. A name both defined
+handed over uncalled to anything but ``partial`` or ``on_commit`` (or through a
+variable, or an aliased ``partial``) give nothing. A name both defined
 and imported in one module is read as the defined one.
 """
 
@@ -34,6 +35,8 @@ START_METHODS = frozenset({"delay", "apply_async"})
 #: Methods that only name it, for a schedule or a chain another call starts.
 _SIGNATURE_METHODS = frozenset({"s", "si"})
 _TASK_METHODS = START_METHODS | _SIGNATURE_METHODS
+#: Calls that hold an uncalled ``task.delay`` to send it later: ``on_commit(task.delay)``.
+_DEFERRING = frozenset({"partial", "on_commit"})
 
 _Kind = Literal["class", "app", "builder", "decorator"]
 #: What the ``celery`` package holds under these names, its older modules included.
@@ -93,9 +96,7 @@ def _statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
                 yield from _statements(handler.body)
 
 
-def _applied(
-    fn: ast.FunctionDef | ast.AsyncFunctionDef, renamed: set[str]
-) -> Iterator[str]:
+def _applied(fn: ast.FunctionDef | ast.AsyncFunctionDef, renamed: set[str]) -> Iterator[str]:
     """What makes the thing *fn* returns: a decorator of a nested function, or a call."""
     nodes = [node for node in ast.walk(fn) if node is not fn]
     returned = {
@@ -129,8 +130,7 @@ def _renamed_from_celery(tree: ast.Module) -> set[str]:
     return {
         alias.asname
         for stmt in _statements(tree.body)
-        if isinstance(stmt, ast.ImportFrom)
-        and (stmt.module or "").partition(".")[0] == _PACKAGE
+        if isinstance(stmt, ast.ImportFrom) and (stmt.module or "").partition(".")[0] == _PACKAGE
         for alias in stmt.names
         if alias.asname
     }
@@ -158,7 +158,55 @@ def _dotted(node: ast.expr | None) -> str | None:
 
 
 def uses_a_task_method(calls: list[CallSite]) -> bool:
-    return any(call.receiver_name and call.target_name in _TASK_METHODS for call in calls)
+    return any(
+        call.target_name in _DEFERRING or (call.receiver_name and call.target_name in _TASK_METHODS)
+        for call in calls
+    )
+
+
+def _deferred_sends(tree: ast.Module, calls: list[CallSite]) -> list[CallSite]:
+    """A send for each ``x.delay`` or ``x.apply_async`` handed over uncalled to
+    ``partial(...)`` or ``on_commit(...)``, nested ones included.
+
+    The enclosing function is that of the deferring call on the same line.
+    """
+    holders = {(c.line, c.target_name): c for c in calls if c.target_name in _DEFERRING}
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _callee_name(node.func)
+        if name not in _DEFERRING:
+            continue
+        holder = holders.get((node.lineno, name))
+        if holder is None:
+            continue
+        for arg in node.args[:1] if name == "partial" else node.args:
+            if (
+                isinstance(arg, ast.Attribute)
+                and arg.attr in START_METHODS
+                and (receiver := _dotted(arg.value))
+            ):
+                found.append(
+                    CallSite(
+                        target_name=arg.attr,
+                        receiver_name=receiver,
+                        caller_symbol_id=holder.caller_symbol_id,
+                        line=arg.lineno,
+                        argument_count=None,
+                    )
+                )
+    return found
+
+
+def _callee_name(func: ast.expr) -> str | None:
+    return (
+        func.id
+        if isinstance(func, ast.Name)
+        else func.attr
+        if isinstance(func, ast.Attribute)
+        else None
+    )
 
 
 def task_uses(tree: ast.Module, calls: list[CallSite]) -> list[CallSite]:
@@ -169,6 +217,7 @@ def task_uses(tree: ast.Module, calls: list[CallSite]) -> list[CallSite]:
     """
     if not uses_a_task_method(calls):
         return []
+    calls = [*calls, *_deferred_sends(tree, calls)]
     scopes = [
         _Scope(node)
         for node in ast.walk(tree)

@@ -50,6 +50,14 @@ def _jobs(tmp_path: Path, files: dict[str, str], edge_type: str = "starts_job") 
         "from .tasks import *\ndef view():\n    send_email.delay(1)\n",
         "def view():\n    from app.tasks import send_email\n    send_email.delay(1)\n",
         "from app.jobs import send_email\ndef view():\n    on_commit(lambda: send_email.delay(1))\n",
+        # An uncalled send handed to a deferring call.
+        "from app.tasks import send_email\ndef view():\n    transaction.on_commit(send_email.delay)\n",
+        "from app.tasks import send_email\nfrom functools import partial\n"
+        "def view():\n    transaction.on_commit(partial(send_email.apply_async, args=[1]))\n",
+        "from app import tasks\nimport functools\n"
+        "def view():\n    functools.partial(tasks.send_email.delay, 1)\n",
+        "from app.tasks import send_email\n"
+        "def view():\n    on_commit(partial(send_email.delay, 1))\n",
     ],
 )
 def test_a_send_is_bound_through_its_import(tmp_path: Path, sender: str) -> None:
@@ -75,7 +83,13 @@ def test_a_send_is_bound_through_its_import(tmp_path: Path, sender: str) -> None
         "def view():\n    send_email.delay(1)\n",
         # A name bound in another function only.
         "def other():\n    from tasks import send_email\ndef view():\n    send_email.delay(1)\n",
+        # An uncalled send of a name the code binds itself.
+        "from tasks import send_email\ndef view(send_email):\n    on_commit(partial(send_email.delay, 1))\n",
+        "from tasks import send_email\ndef view(x):\n    send_email = pick(x)\n    on_commit(send_email.delay)\n",
+        # Only the first argument of ``partial`` is the function.
+        "from tasks import send_email\ndef view():\n    partial(print, send_email.delay)\n",
         # No task.
+        "from tasks import plain\ndef view():\n    on_commit(plain.delay)\n",
         "from tasks import plain\ndef view():\n    plain.delay(1)\n",
         "from tasks import send_email\ndef view():\n    send_email.retry()\n",
         # A method named like the task, on an object of its module.
