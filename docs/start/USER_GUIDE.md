@@ -66,7 +66,7 @@ omitted: [Distill](../agent/DISTILL.md).
 ## The CLI
 
 The same answers on the command line: `repowise health`, `repowise dead-code`,
-`repowise risk main..HEAD`, `repowise why <path>`, `repowise impacted-tests`
+`repowise risk main..HEAD` (use your own default branch in place of `main`), `repowise why <path>`, `repowise impacted-tests`
 and `repowise search`. `repowise status` shows the mode and how far behind the
 index is; `repowise doctor` checks the install, keys and wired agents. Every
 command and flag: [CLI Reference](../reference/CLI_REFERENCE.md). Every

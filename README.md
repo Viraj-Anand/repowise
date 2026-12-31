@@ -93,7 +93,7 @@ first 3 are free, up to 50 cents. Risk, tests, coverage and secrets also run on 
 and in [any CI](https://github.com/repowise-dev/repowise/blob/main/docs/start/CI.md):
 
 ```bash
-repowise risk main..HEAD              # how risky, what it reaches, what the diff forgot
+repowise risk main..HEAD              # how risky, what it reaches, what the diff forgot (use your own default branch in place of main)
 repowise impacted-tests main..HEAD    # only the tests this change needs
 ```
 
