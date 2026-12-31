@@ -1483,6 +1483,13 @@ class CodexTarget:
 
         matcher = codex_rewrite_hook_matcher()
         if matcher is None and not stale and not unlaunchable:
+            if not self.detect(repo_path):
+                return DoctorReport(
+                    target_id=ID,
+                    status=DoctorStatus.NOT_INSTALLED,
+                    issues=("Codex is not wired at user scope or in this repo.",),
+                    fix_command="repowise agents add --target=codex",
+                )
             return DoctorReport(
                 target_id=ID,
                 status=DoctorStatus.NOT_INSTALLED,

@@ -4091,3 +4091,25 @@ def test_hermes_doctor_in_a_repo_notes_a_missing_instructions_block(
 
     target.install(Scope.PROJECT, repo_path=repo)
     assert target.doctor(repo_path=repo).issues == ()
+
+
+@pytest.mark.parametrize("target_id", ["codex", "cursor"])
+def test_doctor_says_an_unconnected_agent_is_not_wired(
+    target_id: str, _isolated_home: Path, tmp_path: Path
+) -> None:
+    """#8963: no registration at all is not "connected, hook missing"."""
+    target = get_target(target_id)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    name = target_id.capitalize()
+
+    report = target.doctor(repo_path=repo)
+    assert report.status is DoctorStatus.NOT_INSTALLED
+    assert report.issues == (f"{name} is not wired at user scope or in this repo.",)
+    assert report.fix_command == f"repowise agents add --target={target_id}"
+
+    if target_id == "cursor":  # codex's project install registers a server that cannot launch here
+        target.install(Scope.PROJECT, repo_path=repo)
+        report = target.doctor(repo_path=repo)
+        assert report.status is DoctorStatus.NOT_INSTALLED
+        assert report.issues == (f"The distill rewrite hook is not installed for {name}.",)
