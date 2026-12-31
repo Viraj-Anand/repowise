@@ -102,3 +102,23 @@ def test_delete_invalid_selection_exits_1(runner, indexed_repo, monkeypatch):
     )
     assert result.exit_code == 1, result.output
     assert "Invalid selection." in result.output
+
+
+def test_delete_help_does_not_say_cwd_selects_repo(runner):
+    """#8960: the current directory only locates the database, it selects nothing."""
+    text = " ".join(runner.invoke(cli, ["delete", "--help"]).output.split())
+    assert "or the current directory) names" not in text
+    assert "only used to find the database" in text
+    assert "matches nothing is an error" in text
+
+
+def test_delete_without_path_lists_and_quits(runner, indexed_repo, monkeypatch):
+    """#8960: with no path, delete lists repositories and deletes nothing on 'q'."""
+    db_path = indexed_repo["db_path"]
+    monkeypatch.setenv("REPOWISE_DB_URL", f"sqlite+aiosqlite:///{db_path}")
+    monkeypatch.chdir(indexed_repo["repo_dir"])
+
+    result = runner.invoke(cli, ["delete"], input="q\n")
+    assert "Repositories" in result.output
+    assert "sample_repo" in result.output
+    assert db_path.exists()
