@@ -100,6 +100,17 @@ def test_neighbours_are_named_by_directory_and_tests_do_not_count():
     assert facts["used_by"] == [{"area": "src/web/", "imports": 1, "names": ["place_order"]}]
 
 
+def test_packages_are_not_listed_as_directories_the_module_depends_on():
+    g = nx.DiGraph()
+    for target in ("external:@hotwired/turbo", "external:lodash", "lib/price.js", "config.js"):
+        g.add_edge("web/chat/view.js", target, edge_type="imports", imported_names=["x"])
+    facts = build_module_facts(_ctx(files=["web/chat/view.js"]), [], g)
+
+    assert {d["area"] for d in facts["depends_on"]} == {"lib/", "(root)"}
+    assert "depends_on_not_shown" not in facts
+    assert "external:" not in connections_markdown(facts)
+
+
 def test_parts_with_pages_of_their_own_are_the_parts_drawn():
     ctx = _ctx()
     ctx.child_pages = [{"title": "Ordering", "path": "src/shop/orders"}]
