@@ -579,6 +579,13 @@ class CursorTarget:
                 repairable=False,
             )
         if cursor_rewrite_hook_matcher() is None:
+            if not self.detect(repo_path):
+                return DoctorReport(
+                    target_id=ID,
+                    status=DoctorStatus.NOT_INSTALLED,
+                    issues=("Cursor is not wired at user scope or in this repo.",),
+                    fix_command="repowise agents add --target=cursor",
+                )
             return DoctorReport(
                 target_id=ID,
                 status=DoctorStatus.NOT_INSTALLED,
