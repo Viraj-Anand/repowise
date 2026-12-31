@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
 import networkx as nx
+import pytest
 
 from repowise.core.ingestion.framework_edges import add_framework_edges
 from repowise.core.ingestion.models import FileInfo, ParsedFile
@@ -277,6 +279,25 @@ class TestReactRouterFrameworkMode:
         assert graph.has_edge("framework:react-router", "root.tsx")
         assert graph.has_edge("framework:react-router", "routes.ts")
         assert graph.has_edge("routes.ts", "routes/home.tsx")
+
+    @pytest.mark.parametrize(
+        "field", ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
+    )
+    def test_dev_package_counts_in_every_dependency_field(
+        self, tmp_path: Path, field: str
+    ) -> None:
+        self._write_app(tmp_path)
+        (tmp_path / "package.json").write_text(
+            json.dumps({"name": "web", field: {"@react-router/dev": "7.1.0"}})
+        )
+        graph = self._edges(tmp_path)
+        assert graph.has_edge("app/routes.ts", "app/routes/home.tsx")
+
+    def test_dependency_field_that_is_not_an_object_does_not_raise(self, tmp_path: Path) -> None:
+        self._write_app(tmp_path)
+        (tmp_path / "package.json").write_text('{"name": "web", "peerDependencies": ["x"]}')
+        graph = self._edges(tmp_path)
+        assert "framework:react-router" not in graph
 
     def test_same_files_without_the_framework_get_no_edges(self, tmp_path: Path) -> None:
         # A Remix app (or any repo) with a root.tsx but no React Router config

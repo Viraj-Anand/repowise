@@ -27,7 +27,7 @@ import posixpath
 import re
 from typing import TYPE_CHECKING, Any
 
-from ..framework_facts import REACT_ROUTER
+from ..framework_facts import REACT_ROUTER, npm_dependency_names
 from ..languages.js_config_values import strip_comments
 from ..resolvers import ResolverContext
 from ..resolvers.ts_workspace import _parsed_package_jsons
@@ -60,11 +60,7 @@ _ROUTE_FILE_RE = re.compile(
 
 
 def _depends_on_dev_package(data: dict) -> bool:
-    for key in ("dependencies", "devDependencies"):
-        deps = data.get(key)
-        if isinstance(deps, dict) and _DEV_PACKAGE in deps:
-            return True
-    return False
+    return _DEV_PACKAGE in npm_dependency_names(data)
 
 
 def _app_roots(ctx: ResolverContext, path_set: set[str]) -> dict[str, str | None]:
