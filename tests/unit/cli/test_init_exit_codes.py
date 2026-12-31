@@ -7,6 +7,7 @@ import signal
 import sys
 from types import SimpleNamespace
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -47,7 +48,7 @@ def _init(repo, *flags):
     return CliRunner().invoke(cli, ["init", str(repo), "--no-workspace", *flags])
 
 
-@pytest.mark.parametrize("signal", [KeyboardInterrupt, PipelineCancelled])
+@pytest.mark.parametrize("signal", [KeyboardInterrupt, PipelineCancelled, click.Abort])
 def test_interrupt_while_indexing_exits_130(repo, monkeypatch, signal):
     async def _stop(*_a, **_k):
         raise signal
